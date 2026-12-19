@@ -1,0 +1,9 @@
+[package]
+name = "whasint"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+etherparse = "0.21.1"
+pcap = "2.5.0"
+termcolor = "1.4.1"
