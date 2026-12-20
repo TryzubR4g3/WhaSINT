@@ -9,8 +9,8 @@ pub fn capture_debug(
     packet_count: usize,
     link_type: Linktype,
 ) -> io::Result<()> {
-    // Safely slice the first 10 bytes (avoids panic if a packet is shorter than 10 bytes)
-    let first_10_bytes = packet.data.get(..10).unwrap_or(packet.data);
+    // Safely slice the first 14 bytes (avoids panic if a packet is shorter than 14 bytes)
+    let first_14_bytes = packet.data.get(..14).unwrap_or(packet.data);
 
     writeln!(stdout)?;
 
@@ -23,13 +23,13 @@ pub fn capture_debug(
     colors::print_field(stdout, "Captured Length: ", packet.header.caplen)?;
     write!(stdout, " | ")?;
 
-    colors::print_field(stdout, "Linktype: ", format!("{:?}", link_type))?;
+    colors::print_field(stdout, "Linktype: ", format!("{:?}", Some(link_type)))?;
     write!(stdout, " | ")?;
 
     colors::print_field(
         stdout,
-        "First 10 Bytes: ",
-        format!("{:02X?}", first_10_bytes),
+        "First 14 Bytes: ",
+        format!("{:02X?}", first_14_bytes),
     )?;
     write!(stdout, " | ")?;
 
