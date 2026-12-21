@@ -4,6 +4,7 @@ mod ethernet;
 mod ip;
 mod print;
 mod stun;
+mod udp;
 
 use pcap::Capture;
 
