@@ -1,6 +1,6 @@
 use pcap::Linktype;
 
-// EtherType Enum
+/// Protocol identifier from the Ethernet frame's EtherType field.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum EtherType {
     IPv4,
@@ -10,14 +10,14 @@ pub enum EtherType {
     Unknown(u16),
 }
 
-pub fn read_ether_type(data: &[u8]) ->EtherType {
-    // Extract Bytes 12 and 13 , which represent the EtherType field in Ethernet frames if there is no data or if the data is less than 14 bytes, return None
+/// Read the outer EtherType from bytes 12 and 13 in network byte order.
+/// Frames shorter than 14 bytes yield `EtherType::Unknown(0)`.
+pub fn read_ether_type(data: &[u8]) -> EtherType {
     let Some(ethertype_bytes) = data.get(12..14) else {
         return EtherType::Unknown(0);
     };
 
     let value = u16::from_be_bytes([ethertype_bytes[0], ethertype_bytes[1]]);
-
 
     match value {
         0x0800 => EtherType::IPv4,
@@ -28,6 +28,7 @@ pub fn read_ether_type(data: &[u8]) ->EtherType {
     }
 }
 
+/// Check whether the capture uses Ethernet framing.
 pub fn is_ether(linktype: Linktype) -> bool {
     linktype == pcap::Linktype::ETHERNET
 }
