@@ -1,6 +1,21 @@
+
 //! Read IP headers from slices that start at the IP version byte.
 //! The capture layer removes the Ethernet header before calling these functions.
 
+/// Classification of the IPv4 Protocol or IPv6 Next Header field.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum IpProtocol {
+    Tcp,
+    Udp,
+    Icmp,
+    Icmpv6,
+    Gre,
+    Esp,
+    /// The IP version is unsupported or the required byte is missing.
+    Invalid,
+    /// The field is present. Preserve its value when no named variant matches.
+    Other(u8),
+}
 use crate::ethernet::EtherType;
 
 /// Read the version from the high four bits of the first byte.
@@ -63,10 +78,56 @@ pub fn obtain_ip_header(data: &[u8], ip_type: EtherType) -> Option<&[u8]> {
     if ip_type == EtherType::IPv4 {
         let header_len = read_ipv4_header_len(data)?;
         get_ip_header(data, header_len)
+
     } else if ip_type == EtherType::IPv6 {
         let header_len: usize = read_ipv6_header_len(data)?;
         get_ip_header(data, header_len)
+
     } else {
         None
+    }
+}
+
+
+/// Identify the protocol named by the IP header at the start of `data`.
+///
+/// For IPv6, this reads only the base header's Next Header field. If it points
+/// to an extension header, the result describes that extension. The function
+/// does not follow the chain to find the transport protocol.
+///
+/// A missing field or unsupported IP version yields [`IpProtocol::Invalid`].
+/// Unrecognized protocol numbers are preserved in [`IpProtocol::Other`].
+pub fn read_ip_protocol(data :&[u8]) -> IpProtocol {
+
+    let Some(ip_version) = read_ip_version(data) else {
+    return IpProtocol::Invalid;
+    };
+
+    let Some(protocol) = obtain_ip_protocol_byte(ip_version, data) else {
+        return IpProtocol::Invalid;
+    };
+
+    match protocol {
+        1 => IpProtocol::Icmp,
+        6 => IpProtocol::Tcp,
+        17 => IpProtocol::Udp,
+        47 => IpProtocol::Gre,
+        50 => IpProtocol::Esp,
+        58 => IpProtocol::Icmpv6,
+        _ => IpProtocol::Other(protocol)
+    }
+
+}
+
+/// Read the raw IPv4 Protocol byte at offset 9 or IPv6 Next Header byte at offset 6.
+///
+/// Offsets are relative to the first IP byte. The caller supplies `ip_version`,
+/// typically from [`read_ip_version`]. Only the selected byte needs to be present.
+/// Return `None` if that byte is missing or the version is neither 4 nor 6.
+pub fn obtain_ip_protocol_byte(ip_version: u8, data: &[u8]) -> Option<u8> {
+    match ip_version {
+        4 => data.get(9).copied(),
+        6 => data.get(6).copied(),
+        _ => None,
     }
 }

@@ -11,8 +11,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Open the capture file from the project root
     let mut cap = Capture::from_file("whatssap.pcapng")?;
 
-    // Process and print packets
-    capture::read_traffic(&mut cap)?;
+    // Show IP headers and protocols with the full packet dump disabled.
+    capture::read_traffic(&mut cap, false)?;
 
     Ok(())
 }
