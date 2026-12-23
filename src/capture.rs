@@ -54,14 +54,14 @@ pub fn read_traffic<T: Activated>(cap: &mut Capture<T>, debug_mode: bool) -> io:
             };
 
             if ip_header.is_some() {
-                // TODO: Move IP header output to the debug printer.
+                // Keep the IP header and protocol on one line above any debug output.
                 colors::print_field(&mut stdout, "IP HEADER : ", format!("{:?}",  ip_header.unwrap_or(&[])))?;
                 write!(stdout, " | ")?;
 
                 let ip_protocol = ip::read_ip_protocol(ip_header.unwrap_or(&[]));
 
                 colors::print_field(&mut stdout, "IP PROTOCOL: ", format!("{:?}", ip_protocol))?;
-                write!(stdout, " | ")?;
+                writeln!(&mut stdout)?;
             }
 
         }
