@@ -1,4 +1,4 @@
-//! Decode UDP datagrams and prepare checksum inputs for UDP over IPv4.
+//! Decode UDP datagrams and verify their checksums over IPv4 and IPv6.
 //!
 //! Pass a slice starting at the source port to [`read_udp_header`], then use
 //! the returned header with [`get_udp_payload`] on the same slice.
@@ -40,6 +40,18 @@ pub struct UdpDatagram<'a> {
     /// Bytes after the header up to the declared end of the datagram.
     pub payload: &'a [u8],
 }
+
+/// Result of checking a received UDP datagram against its IP pseudo-header.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ChecksumStatus {
+    /// The checksum over the pseudo-header and received datagram evaluates to zero.
+    Valid,
+    /// Verification failed or the IPv6 datagram carried a zero checksum.
+    Invalid,
+    /// The IPv4 sender indicated that it omitted the checksum.
+    NotPresent,
+}
+
 
 /// Decode the four UDP fields in network byte order and validate the datagram length.
 ///
@@ -90,9 +102,9 @@ pub fn read_udp_header(data: &[u8]) -> Result<UdpHeader, PartialUdpHeader> {
 /// The range starts after the eight-byte header and excludes trailing padding.
 /// A header-only datagram or an out-of-bounds range yields an empty payload.
 pub fn get_udp_payload<'a>(data: &'a[u8], udp_header:UdpHeader) -> UdpDatagram<'a> {
-    let declared_legth = usize::from(udp_header.length);
+    let declared_length = usize::from(udp_header.length);
 
-    let payload = data.get(8..declared_legth);
+    let payload = data.get(8..declared_length);
     let payload_unwrap = payload.unwrap_or(&[]);
 
     UdpDatagram { header:udp_header, payload:payload_unwrap}
@@ -142,6 +154,77 @@ pub fn internet_checksum(data: &[u8]) -> u16 {
 }
 
 
+/// Verify a UDP datagram using the source and destination addresses from IPv4.
+///
+/// Pass the unchanged UDP bytes and the header returned by [`read_udp_header`]
+/// for the same slice. A zero checksum field yields [`ChecksumStatus::NotPresent`].
+///
+/// # Panics
+///
+/// Panics if the checksum is nonzero and `header.length` exceeds `data.len()`.
+pub fn verify_ipv4_udp_checksum(source: [u8; 4],destination: [u8; 4],data: &[u8],header: UdpHeader) -> ChecksumStatus {
+
+    let declared_length = usize::from(header.length);
+
+    if header.checksum == 0{
+        ChecksumStatus::NotPresent
+
+    }else{
+
+        let pseudo_header = build_ipv4_pseudo_header(source, destination,header.length);
+        let checksum_verification = compute_udp_checksum(&pseudo_header,declared_length,data);
+
+        if checksum_verification == 0 {
+            ChecksumStatus::Valid
+        } else {
+            ChecksumStatus::Invalid
+        }
+    }
+}
+
+
+/// Verify a UDP datagram using the IPv6 pseudo-header.
+///
+/// Pass the UDP bytes starting at the source port, after any IPv6 extension
+/// headers, and the header returned by [`read_udp_header`] for the same slice.
+/// This verifier treats a zero checksum field as [`ChecksumStatus::Invalid`].
+///
+/// # Panics
+///
+/// Panics if the checksum is nonzero and `header.length` exceeds `data.len()`.
+pub fn verify_ipv6_udp_checksum(source:[u8; 16],destination:[u8; 16],data:&[u8],header:UdpHeader) -> ChecksumStatus{
+
+        let declared_length = usize::from(header.length);
+        if header.checksum == 0{
+            ChecksumStatus::Invalid
+        } else {
+
+            let pseudo_header = build_ipv6_pseudo_header(source, destination, header.length);
+            let checksum_verification = compute_udp_checksum(&pseudo_header,declared_length,data);
+
+            if checksum_verification == 0 {
+                ChecksumStatus::Valid
+
+            } else {
+                ChecksumStatus::Invalid
+            }
+        }
+}
+
+
+
+/// Compute the Internet checksum over the pseudo-header and declared UDP bytes.
+/// Including the received checksum makes a valid datagram evaluate to zero.
+/// The declared length excludes any trailing link-layer padding.
+fn compute_udp_checksum(pseudo_header:&[u8],declared_length:usize, data:&[u8]) -> u16{
+     let mut checksum_buffer = Vec::with_capacity(pseudo_header.len() + declared_length);
+
+        checksum_buffer.extend_from_slice(pseudo_header);
+        checksum_buffer.extend_from_slice(&data[..declared_length]);
+
+        internet_checksum(&checksum_buffer)
+}
+
 /// Build the 12-byte IPv4 pseudo-header used in the UDP checksum calculation.
 ///
 /// The source and destination addresses are followed by a zero byte, the UDP
@@ -162,4 +245,19 @@ pub fn build_ipv4_pseudo_header(
     pseudo_header[10..].copy_from_slice(&length);
 
     pseudo_header
+}
+
+/// Build the 40-byte IPv6 pseudo-header used in the UDP checksum calculation.
+///
+/// The two IPv6 addresses occupy the first 32 bytes. The UDP length includes
+/// the header and payload and is encoded as a 32-bit big-endian value.
+/// Three reserved zero bytes precede the UDP Next Header value (17).
+pub fn build_ipv6_pseudo_header(source:[u8; 16],destination:[u8; 16],    udp_length: u16,) ->[u8; 40] {
+
+    let mut pseudo = [0u8; 40];
+    pseudo[0..16].copy_from_slice(&source);
+    pseudo[16..32].copy_from_slice(&destination);
+    pseudo[32..36].copy_from_slice(&(udp_length as u32).to_be_bytes());
+    pseudo[39] = 17;
+    pseudo
 }
