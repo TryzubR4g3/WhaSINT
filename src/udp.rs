@@ -158,10 +158,6 @@ pub fn internet_checksum(data: &[u8]) -> u16 {
 ///
 /// Pass the unchanged UDP bytes and the header returned by [`read_udp_header`]
 /// for the same slice. A zero checksum field yields [`ChecksumStatus::NotPresent`].
-///
-/// # Panics
-///
-/// Panics if the checksum is nonzero and `header.length` exceeds `data.len()`.
 pub fn verify_ipv4_udp_checksum(source: [u8; 4],destination: [u8; 4],data: &[u8],header: UdpHeader) -> ChecksumStatus {
 
     let declared_length = usize::from(header.length);
@@ -188,10 +184,6 @@ pub fn verify_ipv4_udp_checksum(source: [u8; 4],destination: [u8; 4],data: &[u8]
 /// Pass the UDP bytes starting at the source port, after any IPv6 extension
 /// headers, and the header returned by [`read_udp_header`] for the same slice.
 /// This verifier treats a zero checksum field as [`ChecksumStatus::Invalid`].
-///
-/// # Panics
-///
-/// Panics if the checksum is nonzero and `header.length` exceeds `data.len()`.
 pub fn verify_ipv6_udp_checksum(source:[u8; 16],destination:[u8; 16],data:&[u8],header:UdpHeader) -> ChecksumStatus{
 
         let declared_length = usize::from(header.length);
